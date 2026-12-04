@@ -5,16 +5,22 @@
 #include<queue>
 
 namespace symboltables {
+    namespace colors {
+        constexpr bool RED = true;
+        constexpr bool BLACK = false;
+    }
+
     template<typename Key, typename Value>
     struct Node {
         std::size_t rank;
         std::size_t height;
+        bool color;
         Key key;
         Value val;
         Node* right;
         Node* left;
 
-        Node(Key key = Key(), Value value = Value()) : rank(1), height(0), key(key), val(value), right(nullptr), left(nullptr) {}
+        Node(Key _key = Key(), Value _value = Value(), bool _color = colors::BLACK) : rank(1), height(1), color(_color), key(_key), val(_value), right(nullptr), left(nullptr) {}
     };
 
     template<typename Key, typename Value>
