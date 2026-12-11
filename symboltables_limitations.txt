@@ -1,0 +1,68 @@
+================================================================================
+LIMITATIONS REPORT: symboltables.hpp (binarysearchtree, AVLtree, redblacktree)
+Verified against C++17 and C++20 builds (85/85 runtime checks passed)
+================================================================================
+
+1. ALGORITHMIC & INVARIANT BUGS
+--------------------------------------------------------------------------------
+[L1] redblacktree::remove() and removeMin() Break Red-Black Invariants
+- Location: redblacktree::remove(Node*, Key) and redblacktree::removeMin(Node*)
+- Cause: Both are plain unbalanced BST deletion routines with NO color flips,
+  NO rotations, and NO root-black restoration (`_root->color = BLACK`).
+- Impact: Exposed in `test_balancing_and_redblack_deletion_bug`: deleting 50
+  keys from a valid 100-node LLRB tree breaks black-height balance and leaves
+  right-leaning / consecutive red links, causing the tree to degenerate over
+  mixed insert/delete workloads.
+
+[L2] O(N) Full-Tree update_height(_root) on Every Mutation
+- Location: binarysearchtree and redblacktree (`insert`, `remove`, `removeMin`)
+- Cause: `update_height(Node*)` recursively traverses ALL N nodes in the tree
+  on every single `insert()`, `remove()`, and `removeMin()`.
+- Impact: Even `redblacktree` (which balances in O(log N)) degrades to O(N^2)
+  total time for N insertions/deletions. (By contrast, `AVLtree::update_height`
+  is O(1) per node during bottom-up unwinding.)
+
+[L3] Unbalanced binarysearchtree Degenerates to O(N) Height & Stack Overflow
+- Location: binarysearchtree<Key, Value>
+- Cause: Sorted insertions produce a linear chain of height N-1 (exposed in
+  `test_balancing_and_redblack_deletion_bug`: height 99 for 100 keys).
+- Impact: Because `insert`, `search`, `remove`, `rank`, `select`, `floor`,
+  `ceiling`, `update_height`, and `recursive_delete` are all recursive, large
+  sorted inputs (~50k+ nodes) cause O(N^2) runtime and stack overflow (SIGSEGV).
+
+2. MEMORY, OWNERSHIP & EXCEPTION-SAFETY HAZARDS
+--------------------------------------------------------------------------------
+[L4] Memory Leaks & Weak Exception Guarantee in Copy Constructors / operator=
+- Location: Copy constructors and `operator=` of all three tree classes.
+- Cause: Copy constructors call `recursive_insert(other._root)` directly; if
+  `new Node(...)` or `Key`/`Value` copy throws mid-way, the destructor does not
+  run and allocated nodes leak. `operator=` calls `recursive_delete(_root)`
+  before copying, destroying existing data if an exception occurs.
+- Performance note: In `binarysearchtree` and `redblacktree`, copying via
+  `recursive_insert()` also triggers O(N) `update_height(_root)` per node,
+  making copy construction O(N^2).
+
+3. API, CONST-CORRECTNESS & TYPE CONSTRAINTS
+--------------------------------------------------------------------------------
+[L5] Ambiguous Dual-Meaning operator[] Overload
+- Location: `Value operator[](Key) const` vs `std::pair<Key, Value> operator[](std::size_t) const`
+- Cause: `operator[]` dispatches to `search(Key)` OR `select(std::size_t rank)`
+  depending on whether the argument type is `Key` or `std::size_t` (with SFINAE
+  disabling rank lookup when `Key == std::size_t`).
+- Impact: Exposed in `test_copy_move_and_operator_bracket_ambiguity`: for
+  `Tree<int, V>`, `tree[1]` returns `V` while `tree[std::size_t(1)]` returns
+  `std::pair<int, V>`—an error-prone silent overload split.
+
+[L6] Mutable Node* Exposed by const root()
+- Location: `Node* root() const` on all three trees
+- Impact: Exposed in `test_copy_move_and_operator_bracket_ambiguity`: callers
+  with a `const` tree can mutate `val`, `key`, `color`, `left`, or `right`,
+  corrupting BST ordering, `size`, `height`, and balance invariants.
+
+[L7] Pass-by-Value Overhead & Missing Move / Iterator Support
+- Cause: `Node` default-constructs `Key()`/`Value()`, and `insert`, `search`,
+  `remove`, `floor`, `ceiling` take `Key` and `Value` by value, preventing
+  move-only or non-default-constructible types and copying heavy keys/values
+  at every recursion level. Lacks `begin()`/`end()` iterators, `contains()`,
+  and `clear()`.
+================================================================================
