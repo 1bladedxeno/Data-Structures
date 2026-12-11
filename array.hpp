@@ -2,6 +2,7 @@
 
 #include<cstddef>
 #include<stdexcept>
+#include<optional>
 
 namespace array {
     template<typename v>
@@ -19,6 +20,7 @@ namespace array {
 
             DynamicArray& operator=(const DynamicArray& other) {
                 if(this != &other) {
+                    delete[] _data;
                     _capacity = other._capacity;
                     _size = other._size;
                     _data = new v[_capacity];
@@ -29,14 +31,16 @@ namespace array {
                 return *this;
             }
 
-            DynamicArray(DynamicArray&& other) : _capacity(other._capacity), _size(other._size), _data(other._data) {
+            DynamicArray(DynamicArray&& other) noexcept : _capacity(other._capacity), _size(other._size), _data(other._data) {
                 other._capacity = 0;
                 other._size = 0;
                 other._data = nullptr;
             }
 
-            DynamicArray& operator=(DynamicArray&& other) {
+            DynamicArray& operator=(DynamicArray&& other) noexcept {
                 if(this != &other) {
+                    delete[] _data;
+
                     _capacity = other._capacity;
                     _size = other._size;
                     _data = other._data;
@@ -54,7 +58,7 @@ namespace array {
             }
 
             void resize(std::size_t newCapacity) {
-                _capacity = newCapacity;
+                _capacity = (newCapacity == 0 ? 10 : newCapacity);
 
                 if(_size > _capacity) { _size = _capacity; }
 
@@ -66,7 +70,7 @@ namespace array {
             }
 
             void push_back(const v& value) {
-                if(_size + 1 >= _capacity) { resize(_capacity*2); }
+                if(_size >= _capacity) { resize(_capacity*2); }
 
                 _data[_size++] = value;
             }
@@ -74,39 +78,34 @@ namespace array {
             v pop_back() {
                 if(_size == 0) { throw std::out_of_range("empty array"); }
 
-                if(_size < _capacity/4) { resize(_capacity/2); }
+                if(_size < _capacity/4 && _capacity > 10) { resize(_capacity/2); }
 
                 return _data[--_size];
             }
 
-            int find(const v& value) {
+            std::optional<std::size_t> find(const v& value) const {
                 if(_size == 0) { throw std::out_of_range("empty array"); }
 
                 for(std::size_t i = 0; i < _size; ++i) {
-                    if(_data[i] == value) { return static_cast<int>(i); }
+                    if(_data[i] == value) { return i; }
                 }
 
-                return -1;
+                return std::nullopt;
             }
 
             void erase(const v& value) {
                 if(_size == 0) { return; }
 
-                int idx = find(value);
+                std::optional<std::size_t> idx = find(value);
 
-                if(idx == -1) { return; }
+                if(!idx) { return; }
 
-                v *temp = new v[_capacity];
-                for(std::size_t i = 0; i < idx; ++i) { temp[i] = _data[i]; }
-                for(std::size_t i = idx; i < _size-1; ++i) { temp[i] = _data[i + 1]; }
-
-                delete[] _data;
-                _data = temp;
-                _size--;
+                for(std::size_t i = *idx; i < _size-1; ++i) { _data[i] = _data[i+1]; }
+                pop_back();
             }
 
-            std::size_t size() { return _size; }
-            std::size_t capacity() { return _capacity; }
+            std::size_t size() const { return _size; }
+            std::size_t capacity() const { return _capacity; }
 
             v& operator[](std::size_t idx) {
                 if(idx >= _size) { throw std::out_of_range("out of bounds"); }
@@ -114,7 +113,7 @@ namespace array {
                 return _data[idx];
             }
 
-            const v& operator[](std::size_t idx) {
+            const v& operator[](std::size_t idx) const {
                 if(idx >= _size) { throw std::out_of_range("out of bounds"); }
 
                 return _data[idx];
@@ -136,6 +135,7 @@ namespace array {
 
             StaticArray& operator=(const StaticArray& other) {
                 if(this != &other) {
+                    delete[] _data;
                     _capacity = other._capacity;
                     _size = other._size;
                     _data = new v[_capacity];
@@ -146,14 +146,16 @@ namespace array {
                 return *this;
             }
 
-            StaticArray(StaticArray&& other) : _capacity(other._capacity), _size(other._size), _data(other._data) {
+            StaticArray(StaticArray&& other) noexcept : _capacity(other._capacity), _size(other._size), _data(other._data) {
                 other._capacity = 0;
                 other._size = 0;
                 other._data = nullptr;
             }
 
-            StaticArray& operator=(StaticArray&& other) {
+            StaticArray& operator=(StaticArray&& other) noexcept {
                 if(this != &other) {
+                    delete[] _data;
+
                     _capacity = other._capacity;
                     _size = other._size;
                     _data = other._data;
@@ -171,7 +173,7 @@ namespace array {
             }
 
             void push_back(const v& value) {
-                if(_size + 1 >= _capacity) { throw std::out_of_range("out of bounds"); }
+                if(_size >= _capacity) { throw std::out_of_range("out of bounds"); }
 
                 _data[_size++] = value;
             }
@@ -182,26 +184,25 @@ namespace array {
                 return _data[--_size];
             }
 
-            int find(const v& value) const {
+            std::optional<std::size_t> find(const v& value) const {
+                if(_size == 0) { throw std::out_of_range("empty array"); }
+
                 for(std::size_t i = 0; i < _size; ++i) {
-                    if(_data[i] == value) { return static_cast<int>(i); }
+                    if(_data[i] == value) { return i; }
                 }
 
-                return -1;
+                return std::nullopt;
             }
 
             void erase(const v& value) {
-                int idx = find(value);
+                if(_size == 0) { return; }
 
-                if(idx == -1) { return; }
+                std::optional<std::size_t> idx = find(value);
 
-                v *temp = new v[_capacity];
-                for(std::size_t i = 0; i < idx; ++i) { temp[i] = _data[i]; }
-                for(std::size_t i = idx; i < _size-1; ++i) { temp[i] = _data[i + 1]; }
+                if(!idx) { return; }
 
-                delete[] _data;
-                _data = temp;
-                _size--;
+                for(std::size_t i = *idx; i < _size-1; ++i) { _data[i] = _data[i+1]; }
+                pop_back();
             }
 
             std::size_t size() const { return _size; }
@@ -213,7 +214,7 @@ namespace array {
                 return _data[idx];
             }
 
-            const v& operator[](std::size_t idx) {
+            const v& operator[](std::size_t idx) const {
                 if(idx >= _size) { throw std::out_of_range("out of bounds"); }
 
                 return _data[idx];
