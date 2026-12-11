@@ -12,9 +12,10 @@ namespace hashtables {
         Key key;
         Value val;
         bool exists;
+        bool tombstone;
 
-        Data(Key _key, Value _val) : key(_key), val(_val), exists(true) {}
-        Data() : key(Key()), val(Value()), exists(false) {}
+        Data(Key _key, Value _val) : key(_key), val(_val), exists(true), tombstone(false) {}
+        Data(bool _tombstone = false) : key(Key()), val(Value()), exists(_tombstone), tombstone(_tombstone) {}
     };
 
     template<typename Key, typename Value>
@@ -35,7 +36,7 @@ namespace hashtables {
         }
 
         public:
-            StaticTable(std::size_t capacity = 100000) : _capacity((capacity == 0 ? 100000 : capacity)), _size(0), _gen(_rd()), a(std::uniform_int_distribution<std::size_t>(1, PRIME - 1)(_gen)), b(std::uniform_int_distribution<std::size_t>(0, PRIME - 1)(_gen)), _data(_capacity) {
+            StaticTable(std::size_t capacity = 16) : _capacity((capacity == 0 ? 16 : capacity)), _size(0), _gen(_rd()), a(std::uniform_int_distribution<std::size_t>(1, PRIME - 1)(_gen)), b(std::uniform_int_distribution<std::size_t>(0, PRIME - 1)(_gen)), _data(_capacity) {
                 for(std::size_t i = 0; i < _capacity; ++i) { _data.push_back(Data<Key, Value>()); }
             }
 
@@ -131,8 +132,6 @@ namespace hashtables {
         std::size_t _capacity;
         std::size_t _size;
 
-        Key _tombstone;
-
         array::DynamicArray<Data<Key, Value>> _data;
 
         std::size_t hash(const Key& key) const {
@@ -143,13 +142,23 @@ namespace hashtables {
         void resize(std::size_t newCapacity) {
             if(newCapacity <= _capacity) { return; }
 
-            _capacity = newCapacity;
+            array::DynamicArray<Data<Key, Value>> oldData = std::move(_data);
+            std::size_t oldCapacity = _capacity;
 
-            _data.resize(_capacity);
+            _capacity = newCapacity;
+            _size = 0;
+            _data = array::DynamicArray<Data<Key, Value>>(_capacity);
+            for(std::size_t i = 0; i < _capacity; ++i) { _data.push_back(Data<Key, Value>()); }
+
+            for(std::size_t i = 0; i < oldCapacity; ++i) {
+                if(oldData[i].exists) {
+                    insert(oldData[i].key, oldData[i].val);
+                }
+            }
         }
 
         public:
-            LinearProbing(std::size_t capacity = 100000) : _capacity((capacity == 0 ? 100000 : capacity)), _size(0), _data(_capacity) {
+            LinearProbing(std::size_t capacity = 16) : _capacity((capacity == 0 ? 16 : capacity)), _size(0), _data(_capacity) {
                 for(std::size_t i = 0; i < _capacity; ++i) { _data.push_back(Data<Key, Value>()); }
             }
 
@@ -187,16 +196,23 @@ namespace hashtables {
                 if(_size >= _capacity) { resize(_capacity*2); }
 
                 std::size_t idx = hash(key);
+                std::size_t initial = idx;
+                std::size_t firstTombstone = _capacity;
 
-                while(_data[idx].exists || _data[idx].key == _tombstone) {
-                    if(_data[idx].key == key) {
+                while(_data[idx].exists || _data[idx].tombstone) {
+                    if(_data[idx].exists && _data[idx].key == key) {
                         _data[idx].val = val;
                         return;
                     }
+                    if(_data[idx].tombstone && firstTombstone == _capacity) {
+                        firstTombstone = idx;
+                    }
                     idx = (idx + 1) % _capacity;
+                    if(idx == initial) { break; }
                 }
 
-                _data[idx] = Data<Key, Value>(key, val);
+                std::size_t target = (firstTombstone != _capacity) ? firstTombstone : idx;
+                _data[target] = Data<Key, Value>(key, val);
                 ++_size;
             }
 
@@ -204,8 +220,8 @@ namespace hashtables {
                 std::size_t idx = hash(key);
                 std::size_t initial = idx;
 
-                while(_data[idx].exists) {
-                    if(_data[idx].key == key) { return _data[idx].val; }
+                while(_data[idx].exists || _data[idx].tombstone) {
+                    if(_data[idx].exists && _data[idx].key == key) { return _data[idx].val; }
                     idx = (idx + 1) % _capacity;
                     if(idx == initial) { break; }
                 }
@@ -219,9 +235,11 @@ namespace hashtables {
                 std::size_t idx = hash(key);
                 std::size_t initial = idx;
 
-                while(_data[idx].exists) {
-                    if(_data[idx].key == key) {
-                        _data[idx].key = _tombstone;
+                while(_data[idx].exists || _data[idx].tombstone) {
+                    if(_data[idx].exists && _data[idx].key == key) {
+                        _data[idx] = Data<Key, Value>();
+                        _data[idx].tombstone = true;
+                        --_size;
                         return;
                     }
                     idx = (idx + 1) % _capacity;
@@ -234,25 +252,30 @@ namespace hashtables {
 
                 std::size_t idx = hash(key);
                 std::size_t initial = idx;
+                std::size_t firstTombstone = _capacity;
 
-                while(_data[idx].exists) {
-                    if(_data[idx].key == key) { return _data[idx].val; }
+                while(_data[idx].exists || _data[idx].tombstone) {
+                    if(_data[idx].exists && _data[idx].key == key) { return _data[idx].val; }
+                    if(_data[idx].tombstone && firstTombstone == _capacity) {
+                        firstTombstone = idx;
+                    }
                     idx = (idx + 1) % _capacity;
                     if(idx == initial) { break; }
                 }
 
-                _data[idx] = Data<Key, Value>(key, Value());
+                std::size_t target = (firstTombstone != _capacity) ? firstTombstone : idx;
+                _data[target] = Data<Key, Value>(key, Value());
                 ++_size;
                 
-                return _data[idx].val;
+                return _data[target].val;
             }
 
             const Value& operator[](const Key& key) const {
                 std::size_t idx = hash(key);
                 std::size_t initial = idx;
 
-                while(_data[idx].exists) {
-                    if(_data[idx].key == key) { return _data[idx].val; }
+                while(_data[idx].exists || _data[idx].tombstone) {
+                    if(_data[idx].exists && _data[idx].key == key) { return _data[idx].val; }
                     idx = (idx + 1) % _capacity;
                     if(idx == initial) { break; }
                 }
@@ -282,7 +305,9 @@ namespace hashtables {
         }
 
         public:
-            SeparateChaining(std::size_t capacity = 100000) : _capacity((capacity == 0 ? 100000 : capacity)), _size(0), _gen(_rd()), a(std::uniform_int_distribution<std::size_t>(1, PRIME - 1)(_gen)), b(std::uniform_int_distribution<std::size_t>(0, PRIME - 1)(_gen)), _data(_capacity) {}
+            SeparateChaining(std::size_t capacity = 16) : _capacity((capacity == 0 ? 16 : capacity)), _size(0), _gen(_rd()), a(std::uniform_int_distribution<std::size_t>(1, PRIME - 1)(_gen)), b(std::uniform_int_distribution<std::size_t>(0, PRIME - 1)(_gen)), _data(_capacity) {
+                for(std::size_t i = 0; i < _capacity; ++i) { _data.push_back(linkedlist::doubly<Data<Key, Value>>()); }
+            }
 
             SeparateChaining(const SeparateChaining& other) : _capacity(other._capacity), _size(other._size), _gen(_rd()), a(std::uniform_int_distribution<std::size_t>(1, PRIME - 1)(_gen)), b(std::uniform_int_distribution<std::size_t>(0, PRIME - 1)(_gen)), _data(other._data) {}
 
@@ -316,6 +341,13 @@ namespace hashtables {
 
             void insert(const Key& key, const Value& val) {
                 std::size_t idx = hash(key);
+
+                for(std::size_t i = 0; i < _data[idx].size(); ++i) {
+                    if(_data[idx][i].key == key) {
+                        _data[idx][i].val = val;
+                        return;
+                    }
+                }
 
                 _data[idx].push_back(Data<Key, Value>(key, val));
                 ++_size;
@@ -356,7 +388,7 @@ namespace hashtables {
                 return _data[idx][_data[idx].size() - 1].val;
             }
 
-            Value& operator[](const Key& key) const {
+            const Value& operator[](const Key& key) const {
                 std::size_t idx = hash(key);
 
                 for(std::size_t i = 0; i < _data[idx].size(); ++i) {
