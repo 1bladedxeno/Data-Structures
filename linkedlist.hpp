@@ -40,12 +40,12 @@ namespace linkedlist {
                 _head = nullptr;
             }
 
-            forward(const forward& other) : _head(nullptr), _size(0) {
+            forward(const forward& other) : _head(nullptr), _size(other._size) {
                 fNode<T>* curr = other._head;
                 fNode<T>* ins = _head;
                 while(curr != nullptr) {
                     fNode<T>* newNode = new fNode<T>(curr->data);
-                    if(ins == nullptr) {
+                    if(_head == nullptr) {
                         _head = newNode;
                         ins = _head;
                     }
@@ -67,12 +67,13 @@ namespace linkedlist {
                         }
                     }
                     _head = nullptr;
+                    _size = other._size;
 
                     fNode<T>* curr = other._head;
                     fNode<T>* ins = _head;
                     while(curr != nullptr) {
                         fNode<T>* newNode = new fNode<T>(curr->data);
-                        if(ins == nullptr) {
+                        if(_head == nullptr) {
                             _head = newNode;
                             ins = _head;
                         }
@@ -83,6 +84,8 @@ namespace linkedlist {
                         curr = curr->next;
                     }
                 }
+
+                return *this;
             }
 
             forward(forward&& other) noexcept : _head(other._head), _size(other._size) {
@@ -134,7 +137,7 @@ namespace linkedlist {
             std::size_t size() const { return _size; }
 
             void pop_front() {
-                if(_head == nullptr) { return; }
+                if(_head == nullptr) { throw std::out_of_range("out of bounds"); }
                 fNode<T>* temp = _head;
                 _head = _head->next;
                 delete temp;
@@ -142,7 +145,7 @@ namespace linkedlist {
             }
 
             void pop_back() {
-                if(_head == nullptr) { return; }
+                if(_head == nullptr) { throw std::out_of_range("out of bounds"); }
                 if(_head->next == nullptr) {
                     delete _head;
                     _head = nullptr;
@@ -170,7 +173,7 @@ namespace linkedlist {
             }
 
             void erase(std::size_t index) {
-                if(index >= _size) { return; }
+                if(index >= _size) { throw std::out_of_range("out of bounds"); }
                 if(index == 0) {
                     pop_front();
                     return;
@@ -311,7 +314,7 @@ namespace linkedlist {
             }
 
             void pop_front() {
-                if(_head == nullptr) { return; }
+                if(_head == nullptr) { throw std::out_of_range("out of bounds"); }
                 dNode<T>* temp = _head;
                 _head = _head->next;
                 if(_head != nullptr) {
@@ -325,7 +328,7 @@ namespace linkedlist {
             }
 
             void pop_back() {
-                if(_tail == nullptr) { return; }
+                if(_tail == nullptr) { throw std::out_of_range("out of bounds"); }
                 dNode<T>* temp = _tail;
                 _tail = _tail->prev;
                 if(_tail != nullptr) {
@@ -354,7 +357,7 @@ namespace linkedlist {
             }
 
             void erase(std::size_t index) {
-                if(index >= _size) { return; }
+                if(index >= _size) { throw std::out_of_range("out of bounds"); }
                 if(index == 0) {
                     pop_front();
                     return;
@@ -375,18 +378,36 @@ namespace linkedlist {
 
             T& operator[](std::size_t index) {
                 if(index >= _size) { throw std::out_of_range("out of bounds"); }
-                dNode<T>* curr = _head;
-                for(std::size_t i = 0; i < index; ++i) {
-                    curr = curr->next;
+                dNode<T>* curr;
+                if(index < _size / 2) {
+                    curr = _head;
+                    for(std::size_t i = 0; i < index; ++i) {
+                        curr = curr->next;
+                    }
+                }
+                else {
+                    curr = _tail;
+                    for(std::size_t i = 0; i < _size - index - 1; ++i) {
+                        curr = curr->prev;
+                    }
                 }
                 return curr->data;
             }
 
             T operator[](std::size_t index) const {
                 if(index >= _size) { throw std::out_of_range("out of bounds"); }
-                dNode<T>* curr = _head;
-                for(std::size_t i = 0; i < index; ++i) {
-                    curr = curr->next;
+                dNode<T>* curr;
+                if(index < _size / 2) {
+                    curr = _head;
+                    for(std::size_t i = 0; i < index; ++i) {
+                        curr = curr->next;
+                    }
+                }
+                else {
+                    curr = _tail;
+                    for(std::size_t i = 0; i < _size - index - 1; ++i) {
+                        curr = curr->prev;
+                    }
                 }
                 return curr->data;
             }
